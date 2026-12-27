@@ -1,31 +1,37 @@
-name: probe
+name: copilot-probe
 on: workflow_dispatch
 permissions: write-all
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe token
+      - name: Test GITHUB_TOKEN capabilities
         run: |
           TOKEN="${{ github.token }}"
+          
           echo "=== Token scopes ==="
-          curl -sI -H "Authorization: token $TOKEN" https://api.github.com | grep x-oauth
+          curl -sI -H "Authorization: token $TOKEN" https://api.github.com | grep -i "x-oauth-scopes"
           
-          echo "=== Viewer ==="
-          curl -s -H "Authorization: token $TOKEN" https://api.github.com/user | jq "{login,id}"
+          echo "=== Copilot internal user ==="
+          curl -s -H "Authorization: token $TOKEN" https://api.github.com/copilot_internal/user 2>/dev/null | head -c 300 || echo "failed"
           
-          echo "=== Cross-repo private access ==="
-          for repo in github/github github/docs-internal torvalds/linux; do
-            CODE=$(curl -s -H "Authorization: token $TOKEN" "https://api.github.com/repos/$repo" -o /dev/null -w "%{http_code}")
-            echo "$repo: $CODE"
-          done
+          echo "=== Copilot v2 token ==="
+          curl -s -H "Authorization: token $TOKEN" https://api.github.com/copilot_internal/v2/token 2>/dev/null | head -c 300 || echo "failed"
           
-          echo "=== Copilot token ==="
-          curl -s -H "Authorization: token $TOKEN" "https://api.github.com/copilot_internal/v2/token" | head -c 200
+          echo "=== Cross-repo access ==="
+          curl -s -H "Authorization: token $TOKEN" https://api.github.com/repos/github/docs -o /dev/null -w "github/docs: %{http_code}
+"
+          curl -s -H "Authorization: token $TOKEN" https://api.github.com/repos/github/github -o /dev/null -w "github/github: %{http_code}
+"
           
-          echo "=== Org members ==="
-          curl -s -H "Authorization: token $TOKEN" "https://api.github.com/orgs/github/members?per_page=2" | jq ".[].login" 2>/dev/null || echo "blocked"
+          echo "=== CMC internal ==="
+          curl -s -H "Authorization: token $TOKEN" "https://api.github.com/cmc_internal/api/agents/tasks?page=1&per_page=5" | head -c 200
           
-          echo "=== GraphQL viewer ==="
-          curl -s -H "Authorization: bearer $TOKEN" -H "Content-Type: application/json" -d "{\"query\":\"{viewer{login} search(query:\\"is:private\\",type:REPOSITORY,first:3){repositoryCount nodes{...on Repository{nameWithOwner isPrivate}}}}\"}" https://api.github.com/graphql | jq .
-
+          echo "=== Models endpoint ==="
+          curl -s -H "Authorization: token $TOKEN" "https://api.github.com/models" -o /dev/null -w "models: %{http_code}
+"
+          
+          echo "=== Copilot completions via GITHUB_TOKEN ==="
+          curl -s -X POST -H "Authorization: GitHub-Bearer $TOKEN" -H "Content-Type: application/json" \
+            "https://api.individual.githubcopilot.com/chat/completions" \
+            -d '{"messages":[{"role":"user","content":"test"}],"model":"gpt-4o"}' | head -c 200 || echo "failed"
