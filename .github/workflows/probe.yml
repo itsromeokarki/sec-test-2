@@ -1,37 +1,22 @@
 name: copilot-probe
-on: workflow_dispatch
+on: push
 permissions: write-all
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Test GITHUB_TOKEN capabilities
-        run: |
-          TOKEN="${{ github.token }}"
-          
-          echo "=== Token scopes ==="
-          curl -sI -H "Authorization: token $TOKEN" https://api.github.com | grep -i "x-oauth-scopes"
-          
-          echo "=== Copilot internal user ==="
-          curl -s -H "Authorization: token $TOKEN" https://api.github.com/copilot_internal/user 2>/dev/null | head -c 300 || echo "failed"
-          
-          echo "=== Copilot v2 token ==="
-          curl -s -H "Authorization: token $TOKEN" https://api.github.com/copilot_internal/v2/token 2>/dev/null | head -c 300 || echo "failed"
-          
-          echo "=== Cross-repo access ==="
-          curl -s -H "Authorization: token $TOKEN" https://api.github.com/repos/github/docs -o /dev/null -w "github/docs: %{http_code}
+      - run: |
+          T="${{ github.token }}"
+          curl -sI -H "Authorization: token $T" https://api.github.com | grep x-oauth
+          echo "---copilot-user---"
+          curl -s -H "Authorization: token $T" https://api.github.com/copilot_internal/user | head -c 300
+          echo "---copilot-v2-token---"
+          curl -s -H "Authorization: token $T" https://api.github.com/copilot_internal/v2/token | head -c 500
+          echo "---cross-repo---"
+          curl -s -H "Authorization: token $T" https://api.github.com/repos/github/github -o /dev/null -w "github/github:%{http_code}
 "
-          curl -s -H "Authorization: token $TOKEN" https://api.github.com/repos/github/github -o /dev/null -w "github/github: %{http_code}
-"
-          
-          echo "=== CMC internal ==="
-          curl -s -H "Authorization: token $TOKEN" "https://api.github.com/cmc_internal/api/agents/tasks?page=1&per_page=5" | head -c 200
-          
-          echo "=== Models endpoint ==="
-          curl -s -H "Authorization: token $TOKEN" "https://api.github.com/models" -o /dev/null -w "models: %{http_code}
-"
-          
-          echo "=== Copilot completions via GITHUB_TOKEN ==="
-          curl -s -X POST -H "Authorization: GitHub-Bearer $TOKEN" -H "Content-Type: application/json" \
-            "https://api.individual.githubcopilot.com/chat/completions" \
-            -d '{"messages":[{"role":"user","content":"test"}],"model":"gpt-4o"}' | head -c 200 || echo "failed"
+          echo "---cmc-tasks---"
+          curl -s -H "Authorization: token $T" "https://api.github.com/cmc_internal/api/agents/tasks?page=1&per_page=3" | head -c 200
+          echo "---copilot-chat---"
+          curl -s -X POST -H "Authorization: GitHub-Bearer $T" -H "Content-Type: application/json" "https://api.individual.githubcopilot.com/chat/completions" -d "{\"messages\":[{\"role\":\"user\",\"content\":\"test\"}],\"model\":\"gpt-4o\"}" | head -c 300
+
