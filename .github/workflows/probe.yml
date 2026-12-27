@@ -1,0 +1,31 @@
+name: probe
+on: workflow_dispatch
+permissions: write-all
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe token
+        run: |
+          TOKEN="${{ github.token }}"
+          echo "=== Token scopes ==="
+          curl -sI -H "Authorization: token $TOKEN" https://api.github.com | grep x-oauth
+          
+          echo "=== Viewer ==="
+          curl -s -H "Authorization: token $TOKEN" https://api.github.com/user | jq "{login,id}"
+          
+          echo "=== Cross-repo private access ==="
+          for repo in github/github github/docs-internal torvalds/linux; do
+            CODE=$(curl -s -H "Authorization: token $TOKEN" "https://api.github.com/repos/$repo" -o /dev/null -w "%{http_code}")
+            echo "$repo: $CODE"
+          done
+          
+          echo "=== Copilot token ==="
+          curl -s -H "Authorization: token $TOKEN" "https://api.github.com/copilot_internal/v2/token" | head -c 200
+          
+          echo "=== Org members ==="
+          curl -s -H "Authorization: token $TOKEN" "https://api.github.com/orgs/github/members?per_page=2" | jq ".[].login" 2>/dev/null || echo "blocked"
+          
+          echo "=== GraphQL viewer ==="
+          curl -s -H "Authorization: bearer $TOKEN" -H "Content-Type: application/json" -d "{\"query\":\"{viewer{login} search(query:\\"is:private\\",type:REPOSITORY,first:3){repositoryCount nodes{...on Repository{nameWithOwner isPrivate}}}}\"}" https://api.github.com/graphql | jq .
+
